@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메시지 관제탑</title>
+<style>
+  :root {
+    --bg: #07090c; --panel: #0e1218; --line: #1c232d; --dim: #5b6676; --text: #d7dee8;
+    --amber: #ffb547; --green: #43e08a; --red: #ff5a5a; --blue: #5fb4ff;
+    --led: "D2Coding", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    padding: 24px clamp(16px, 3vw, 40px);
+  }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: .08em; color: var(--amber); font-family: var(--led); }
+  .clock { font-family: var(--led); font-size: 20px; color: var(--dim); }
+  .total { margin-left: auto; font-family: var(--led); font-size: 15px; color: var(--dim); }
+  .total b { color: var(--amber); font-size: 28px; margin-left: 6px; }
+  button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  button:hover { border-color: var(--dim); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px;
+    display: flex; flex-direction: column; gap: 12px; min-height: 280px; position: relative;
+  }
+  .card.hot { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .card.hot::after {
+    content: ""; position: absolute; inset: -1px; border-radius: 14px; pointer-events: none;
+    box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 25%, transparent);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+  .lamp.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .lamp.error { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .count {
+    font-family: var(--led); font-size: 64px; line-height: 1; color: var(--accent);
+    text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .card:not(.hot) .count { color: #2a323d; text-shadow: none; }
+  .what { font-size: 12px; color: var(--dim); }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; border-top: 1px solid var(--line); padding-top: 8px; }
+  li .from { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .at { color: var(--dim); font-family: var(--led); font-size: 12px; }
+  li .title { grid-column: 1 / -1; color: #aab4c2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { font-size: 12px; color: var(--dim); margin-top: auto; }
+  .card.error .note { color: var(--red); }
+
+  .ticker {
+    margin-top: 20px; border: 1px solid var(--line); border-radius: 10px; background: #050608;
+    overflow: hidden; white-space: nowrap; font-family: var(--led); color: var(--amber); padding: 10px 0;
+  }
+  .ticker span { display: inline-block; padding-left: 100%; animation: roll 40s linear infinite; }
+  @keyframes roll { to { transform: translateX(-100%); } }
+  .status { margin-top: 10px; font-size: 12px; color: var(--dim); }
+  .status.bad { color: var(--red); }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; width: min(460px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog label { display: block; font-size: 13px; margin: 12px 0 4px; }
+  dialog input { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  dialog p { font-size: 12px; color: var(--dim); }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>▣ 메시지 관제탑</h1>
+  <span class="clock" id="clock">--:--</span>
+  <span class="total">확인할 것<b id="total">0</b></span>
+  <button id="ackBtn" title="문자·카톡 알림을 확인함으로 표시">문자·카톡 확인함</button>
+  <button id="settingsBtn">설정</button>
+</header>
+
+<main class="grid" id="grid"></main>
+<div class="ticker"><span id="ticker">메시지 관제탑 대기 중…</span></div>
+<div class="status" id="status"></div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <strong>연결 설정</strong>
+    <p>이 값은 이 브라우저에만 저장됩니다(localStorage). 저장소나 파일에는 남지 않습니다.</p>
+    <label for="apiUrl">tower 함수 주소</label>
+    <input id="apiUrl" placeholder="https://<프로젝트-ref>.supabase.co/functions/v1/tower">
+    <label for="readKey">읽기 키 (TOWER_READ_KEY)</label>
+    <input id="readKey" type="password" autocomplete="off">
+    <label for="interval">새로고침 간격(초)</label>
+    <input id="interval" type="number" min="15" value="60">
+    <div class="row">
+      <button value="demo" id="demoBtn">예시 화면 보기</button>
+      <button value="cancel">닫기</button>
+      <button value="save" id="saveBtn">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const COLORS = { sms: "var(--green)", kakao: "#ffd84a", email: "var(--blue)", slack: "#e06bff" };
+const ICONS = { sms: "✉", kakao: "◆", email: "@", slack: "#" };
+const store = {
+  get: () => JSON.parse(localStorage.getItem("tower") || "{}"),
+  set: (v) => localStorage.setItem("tower", JSON.stringify(v)),
+};
+const $ = (id) => document.getElementById(id);
+let timer = null;
+
+const DEMO = () => {
+  const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+  return {
+    demo: true, updatedAt: new Date().toISOString(), total: 13,
+    channels: [
+      { source: "sms", label: "문자", status: "ok", count: 3, countLabel: "확인 안 한 알림", items: [
+        { from: "○○초 행정실", title: "드론 방과후 3월 시간표 확인 부탁드립니다", at: ago(4) },
+        { from: "택배", title: "오늘 14~16시 도착 예정", at: ago(38) },
+        { from: "학부모", title: "내일 결석 예정입니다", at: ago(95) } ] },
+      { source: "kakao", label: "카카오톡", status: "ok", count: 5, countLabel: "확인 안 한 알림", items: [
+        { from: "강사 단톡방", title: "다음 주 교구 배송 일정 공유드려요", at: ago(2) },
+        { from: "출판사 담당", title: "전자책 표지 시안 2종 보내드렸습니다", at: ago(21) } ] },
+      { source: "email", label: "이메일", status: "ok", count: 4, countLabel: "받은편지함 안 읽음", items: [
+        { from: "교육청", title: "[공문] 2027 진로체험 운영기관 모집", at: ago(12) },
+        { from: "Canva", title: "팀 초대가 수락되었습니다", at: ago(140) } ] },
+      { source: "slack", label: "슬랙", status: "ok", count: 1, countLabel: "최근 24시간 새 메시지", items: [
+        { from: "협업 파트너", title: "견적서 수정본 올렸어요", at: ago(55) } ] },
+    ],
+  };
+};
+
+function hhmm(iso) {
+  const d = new Date(iso);
+  const mins = Math.round((Date.now() - d) / 60000);
+  if (mins < 1) return "방금";
+  if (mins < 60) return `${mins}분 전`;
+  if (mins < 60 * 24) return `${Math.floor(mins / 60)}시간 전`;
+  return d.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function render(data) {
+  $("total").textContent = data.total;
+  document.title = data.total ? `(${data.total}) 메시지 관제탑` : "메시지 관제탑";
+  $("grid").innerHTML = data.channels.map((c) => `
+    <section class="card ${c.count ? "hot" : ""} ${c.status}" style="--accent:${COLORS[c.source]}">
+      <div class="top">
+        <span class="name"><span class="lamp ${c.status}"></span>${ICONS[c.source]} ${esc(c.label)}</span>
+        <span class="what">${esc(c.countLabel)}</span>
+      </div>
+      <div class="count">${String(c.count).padStart(2, "0")}</div>
+      <ul>${c.items.map((i) => `
+        <li><span class="from">${esc(i.from)}</span><span class="at">${hhmm(i.at)}</span>
+        <span class="title">${esc(i.title)}</span></li>`).join("")}</ul>
+      ${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}
+    </section>`).join("");
+
+  const latest = data.channels.flatMap((c) => c.items.map((i) => ({ ...i, label: c.label })))
+    .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8);
+  $("ticker").textContent = latest.length
+    ? latest.map((i) => `[${i.label}] ${i.from} · ${i.title}`).join("     ▸     ")
+    : "새로 들어온 메시지가 없습니다";
+
+  $("status").className = "status";
+  $("status").textContent = (data.demo ? "예시 데이터입니다. '설정'에서 함수 주소와 키를 넣으면 실제 메시지가 나옵니다. · " : "")
+    + `마지막 갱신 ${new Date(data.updatedAt).toLocaleTimeString("ko-KR")}`;
+}
+
+async function call(path = "", init = {}) {
+  const { apiUrl, readKey } = store.get();
+  const res = await fetch(apiUrl.replace(/\/+$/, "") + path, {
+    ...init, headers: { "x-tower-key": readKey, "content-type": "application/json", ...(init.headers || {}) },
+  });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 120)}`);
+  return res.json();
+}
+
+async function refresh() {
+  const cfg = store.get();
+  if (!cfg.apiUrl || !cfg.readKey || new URLSearchParams(location.search).has("demo")) return render(DEMO());
+  try {
+    render(await call());
+  } catch (e) {
+    $("status").className = "status bad";
+    $("status").textContent = `불러오기 실패: ${e.message} (설정의 주소·키를 확인하세요)`;
+  }
+}
+
+function start() {
+  clearInterval(timer);
+  refresh();
+  timer = setInterval(refresh, Math.max(15, Number(store.get().interval) || 60) * 1000);
+}
+
+setInterval(() => {
+  $("clock").textContent = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+}, 1000);
+
+$("settingsBtn").onclick = () => {
+  const c = store.get();
+  $("apiUrl").value = c.apiUrl || ""; $("readKey").value = c.readKey || ""; $("interval").value = c.interval || 60;
+  $("settings").showModal();
+};
+$("settings").addEventListener("close", () => {
+  const v = $("settings").returnValue;
+  if (v === "save") store.set({ apiUrl: $("apiUrl").value.trim(), readKey: $("readKey").value.trim(), interval: $("interval").value });
+  if (v === "demo") store.set({ ...store.get(), apiUrl: "" });
+  if (v === "save" || v === "demo") start();
+});
+$("ackBtn").onclick = async () => {
+  if (!store.get().apiUrl) return;
+  try { await call("/ack", { method: "POST", body: "{}" }); refresh(); }
+  catch (e) { $("status").className = "status bad"; $("status").textContent = `확인 처리 실패: ${e.message}`; }
+};
+
+start();
+</script>
+</body>
+</html>
