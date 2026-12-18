@@ -1,0 +1,8 @@
+# 이 저장소에서 쓰는 Supabase 설정 중 관제탑(tower) 함수 부분만 적어 둡니다.
+# project_id 는 로컬 개발용 이름이며, 실제 연결은 `supabase link --project-ref <ref>` 로 합니다.
+project_id = "youdefine-aios"
+
+[functions.tower]
+# 전광판(브라우저)과 문자·카톡 전달 앱이 Supabase 로그인 없이 부를 수 있게 JWT 검사를 끕니다.
+# 대신 함수 안에서 TOWER_READ_KEY / TOWER_INGEST_KEY 로 직접 확인합니다.
+verify_jwt = false
